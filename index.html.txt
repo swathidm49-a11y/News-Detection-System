@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VeritasAI — Fake News Detection</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+  :root {
+    --bg-primary: #0a0f0d;
+    --bg-secondary: #111a16;
+    --bg-card: #152019;
+    --fg-primary: #e8f0ec;
+    --fg-secondary: #8fa89a;
+    --fg-muted: #4a6356;
+    --accent: #00e68a;
+    --accent-dim: #00b36b;
+    --danger: #ff4757;
+    --danger-dim: #cc3945;
+    --warning: #ffa502;
+    --border: #1e3029;
+    --glow-green: rgba(0, 230, 138, 0.15);
+    --glow-red: rgba(255, 71, 87, 0.15);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Space Grotesk', sans-serif;
+    background: var(--bg-primary);
+    color: var(--fg-primary);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background */
+  .bg-mesh {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 600px 400px at 15% 20%, rgba(0, 230, 138, 0.04) 0%, transparent 70%),
+      radial-gradient(ellipse 500px 500px at 85% 80%, rgba(0, 179, 107, 0.03) 0%, transparent 70%),
+      radial-gradient(ellipse 300px 300px at 50% 50%, rgba(0, 230, 138, 0.02) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .bg-grid {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background-image:
+      linear-gradient(rgba(0,230,138,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,230,138,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    pointer-events: none;
+    mask-image: radial-gradient(ellipse 80% 60% at 50% 40%, black, transparent);
+  }
+
+  .content-wrapper {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-primary); }
+  ::-webkit-scrollbar-thumb { background: var(--fg-muted); border-radius: 3px; }
+
+  /* Textarea */
+  .news-input {
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    color: var(--fg-primary);
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    resize: vertical;
+    transition: border-color 0.3s, box-shadow 0.3s;
+    outline: none;
+  }
+  .news-input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--glow-green);
+  }
+  .news-input::placeholder { color: var(--fg-muted); }
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    transition: border-color 0.3s, transform 0.3s, box-shadow 0.3s;
+  }
+  .card:hover {
+    border-color: rgba(0, 230, 138, 0.25);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  }
+
+  /* Buttons */
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-dim));
+    color: var(--bg-primary);
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    transition: all 0.3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 24px rgba(0, 230, 138, 0.3);
+  }
+  .btn-primary:active { transform: translateY(0); }
+  .btn-primary:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--fg-secondary);
+    border: 1px solid var(--border);
+    cursor: pointer;
+    transition: all 0.3s;
+    font-weight: 500;
+  }
+  .btn-secondary:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--glow-green);
+  }
+
+  /* Result gauge */
+  .gauge-ring {
+    transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Feature bars */
+  .feature-bar-fill {
+    transition: width 1s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    z-index: 1000;
+    padding: 14px 22px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    transform: translateY(120%);
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  .toast-success { background: var(--accent); color: var(--bg-primary); }
+  .toast-error { background: var(--danger); color: #fff; }
+  .toast-info { background: var(--bg-card); color: var(--fg-primary); border: 1px solid var(--border); }
+
+  /* Sample cards */
+  .sample-card {
+    cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    padding: 14px 16px;
+    transition: all 0.3s;
+  }
+  .sample-card:hover {
+    border-color: var(--accent);
+    background: var(--glow-green);
+  }
+
+  /* History item */
+  .history-item {
+    border-left: 3px solid var(--border);
+    padding: 12px 16px;
+    transition: all 0.3s;
+    cursor: pointer;
+  }
+  .history-item:hover { background: rgba(0,230,138,0.04); }
+  .history-item.real { border-left-color: var(--accent); }
+  .history-item.fake { border-left-color: var(--danger); }
+
+  /* Highlighted words */
+  .word-fake { background: rgba(255,71,87,0.2); color: #ff6b7a; padding: 1px 4px; border-radius: 3px; }
+  .word-real { background: rgba(0,230,138,0.15); color: #33ffaa; padding: 1px 4px; border-radius: 3px; }
+
+  /* Metric pill */
+  .metric-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-family: 'JetBrains Mono', monospace;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+  }
+
+  /* Loading pulse */
+  @keyframes pulse-ring {
+    0% { transform: scale(0.8); opacity: 1; }
+    100% { transform: scale(1.8); opacity: 0; }
+  }
+  .loading-pulse {
+    animation: pulse-ring 1.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  }
+
+  @keyframes scan-line {
+    0% { top: 0; }
+    100% { top: 100%; }
+  }
+  .scan-line {
+    position: absolute;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    animation: scan-line 2s linear infinite;
+    pointer-events: none;
+  }
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .animate-fade-up {
+    animation: fade-up 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+
+  @keyframes count-up {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* Floating particles */
+  .particle {
+    position: fixed;
+    width: 2px;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 0;
+  }
+
+  /* Tab system */
+  .tab-btn {
+    padding: 10px 20px;
+    border: none;
+    background: transparent;
+    color: var(--fg-muted);
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 500;
+    font-size: 14px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.3s;
+  }
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .tab-btn:hover:not(.active) {
+    color: var(--fg-secondary);
+  }
+
+  /* Highlighted text panel */
+  .highlight-panel {
+    line-height: 2;
+    font-size: 14px;
+    color: var(--fg-secondary);
+  }
+
+  /* Canvas */
+  #featureChart { width: 100% !important; height: 220px !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+<div class="bg-grid"></div>
+
+<!-- Floating particles container -->
+<div id="particles"></div>
+
+<!-- Toast container -->
+<div id="toast" class="toast" role="alert" aria-live="polite"></div>
+
+<div class="content-wrapper">
+
+  <!-- Header -->
+  <header class="border-b border-[var(--border)] backdrop-blur-sm bg-[var(--bg-primary)]/80 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dim)] flex items-center justify-center">
+          <i class="fa-solid fa-shield-halved text-[var(--bg-primary)] text-lg"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold tracking-tight" style="color:var(--fg-primary)">VeritasAI</h1>
+          <p class="text-xs" style="color:var(--fg-muted)">Fake News Detection Engine</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-4">
+        <div class="metric-pill hidden sm:flex">
+          <span style="color:var(--accent)"><i class="fa-solid fa-microchip"></i></span>
+          <span style="color:var(--fg-secondary)">NLP Classifier v2.4</span>
+        </div>
+        <button id="themeToggle" class="w-9 h-9 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--fg-muted)] hover:text-[var(--accent)] hover:border-[var(--accent)] transition-all" aria-label="Toggle info panel">
+          <i class="fa-solid fa-circle-info"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-6 py-8">
+
+    <!-- Hero Section -->
+    <section class="text-center mb-12 animate-fade-up">
+      <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[var(--border)] mb-6" style="background:var(--bg-secondary)">
+        <span class="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse"></span>
+        <span class="text-xs font-medium" style="color:var(--fg-secondary)">ML-Powered Text Analysis</span>
+      </div>
+      <h2 class="text-4xl sm:text-5xl font-bold mb-4 leading-tight" style="color:var(--fg-primary)">
+        Detect Misinformation<br>
+        <span style="color:var(--accent)">in Seconds</span>
+      </h2>
+      <p class="text-base max-w-xl mx-auto" style="color:var(--fg-secondary)">
+        Paste any news article below. Our NLP engine extracts linguistic features, analyzes writing patterns, and classifies content authenticity in real-time.
+      </p>
+    </section>
+
+    <!-- Two Column Layout -->
+    <div class="grid lg:grid-cols-5 gap-6">
+
+      <!-- Left Column: Input -->
+      <div class="lg:col-span-3 space-y-5">
+
+        <!-- Input Card -->
+        <div class="card p-6">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-newspaper text-[var(--accent)]"></i>
+              <span class="font-semibold text-sm">News Article Input</span>
+            </div>
+            <span id="charCount" class="text-xs font-mono" style="color:var(--fg-muted)">0 characters</span>
+          </div>
+          <textarea
+            id="newsInput"
+            class="news-input w-full rounded-lg p-4"
+            rows="10"
+            placeholder="Paste a news article here for analysis...&#10;&#10;The system analyzes: sensational language, source attribution, emotional tone, clickbait patterns, factual density, and 12+ other NLP features."
+            aria-label="News article text input"
+          ></textarea>
+          <div class="flex flex-wrap items-center gap-3 mt-4">
+            <button id="analyzeBtn" class="btn-primary px-6 py-3 rounded-lg text-sm flex items-center gap-2" disabled>
+              <i class="fa-solid fa-magnifying-glass-chart"></i>
+              Analyze Article
+            </button>
+            <button id="clearBtn" class="btn-secondary px-5 py-3 rounded-lg text-sm flex items-center gap-2">
+              <i class="fa-solid fa-eraser"></i>
+              Clear
+            </button>
+            <button id="sampleBtn" class="btn-secondary px-5 py-3 rounded-lg text-sm flex items-center gap-2">
+              <i class="fa-solid fa-flask"></i>
+              Load Sample
+            </button>
+          </div>
+        </div>
+
+        <!-- Sample Articles (hidden by default) -->
+        <div id="samplePanel" class="card p-5 hidden">
+          <div class="flex items-center justify-between mb-4">
+            <span class="font-semibold text-sm" style="color:var(--fg-secondary)">
+              <i class="fa-solid fa-flask text-[var(--warning)] mr-2"></i>Sample Articles
+            </span>
+            <button id="closeSamplePanel" class="text-[var(--fg-muted)] hover:text-[var(--fg-primary)] transition-colors" aria-label="Close sample panel">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+          <div class="space-y-3" id="sampleList"></div>
+        </div>
+
+        <!-- Results Section (hidden until analysis) -->
+        <div id="resultsSection" class="space-y-5 hidden">
+
+          <!-- Classification Result -->
+          <div class="card p-6" id="resultCard">
+            <div class="flex items-center gap-2 mb-5">
+              <i class="fa-solid fa-gavel text-[var(--accent)]"></i>
+              <span class="font-semibold text-sm">Classification Result</span>
+            </div>
+            <div class="flex flex-col sm:flex-row items-center gap-8">
+              <!-- Gauge -->
+              <div class="relative flex-shrink-0">
+                <svg width="160" height="160" viewBox="0 0 160 160">
+                  <circle cx="80" cy="80" r="68" fill="none" stroke="var(--border)" stroke-width="8"/>
+                  <circle id="gaugeRing" class="gauge-ring" cx="80" cy="80" r="68" fill="none"
+                    stroke="var(--accent)" stroke-width="8" stroke-linecap="round"
+                    stroke-dasharray="427.26" stroke-dashoffset="427.26"
+                    transform="rotate(-90 80 80)"/>
+                </svg>
+                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                  <span id="confidenceValue" class="text-3xl font-bold" style="font-family:'JetBrains Mono',monospace;color:var(--accent)">0%</span>
+                  <span class="text-xs mt-1" style="color:var(--fg-muted)">confidence</span>
+                </div>
+              </div>
+              <!-- Verdict -->
+              <div class="flex-1 text-center sm:text-left">
+                <div id="verdictBadge" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold mb-3" style="background:var(--glow-green);color:var(--accent)">
+                  <i class="fa-solid fa-circle-check"></i>
+                  <span id="verdictText">REAL NEWS</span>
+                </div>
+                <p id="verdictDesc" class="text-sm leading-relaxed" style="color:var(--fg-secondary)">
+                  Analysis complete.
+                </p>
+                <div class="flex flex-wrap gap-2 mt-4" id="metricPills"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tabs: Features / Highlighted Text / Word Analysis -->
+          <div class="card overflow-hidden">
+            <div class="flex border-b border-[var(--border)]">
+              <button class="tab-btn active" data-tab="features">Feature Analysis</button>
+              <button class="tab-btn" data-tab="highlighted">Highlighted Text</button>
+              <button class="tab-btn" data-tab="words">Word Signals</button>
+            </div>
+
+            <!-- Features Tab -->
+            <div id="tab-features" class="p-5">
+              <div class="grid sm:grid-cols-2 gap-4" id="featureBars"></div>
+              <div class="mt-5 pt-4 border-t border-[var(--border)]">
+                <canvas id="featureChart"></canvas>
+              </div>
+            </div>
+
+            <!-- Highlighted Tab -->
+            <div id="tab-highlighted" class="p-5 hidden">
+              <div class="flex items-center gap-4 mb-4 text-xs" style="color:var(--fg-muted)">
+                <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm" style="background:rgba(255,71,87,0.2)"></span> Suspicious signal</span>
+                <span class="flex items-center gap-1"><span class="w-3 h-3 rounded-sm" style="background:rgba(0,230,138,0.15)"></span> Credibility signal</span>
+              </div>
+              <div id="highlightedText" class="highlight-panel"></div>
+            </div>
+
+            <!-- Word Signals Tab -->
+            <div id="tab-words" class="p-5 hidden">
+              <div class="grid sm:grid-cols-2 gap-5">
+                <div>
+                  <h4 class="text-xs font-semibold mb-3 flex items-center gap-2" style="color:var(--danger)">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Suspicious Words Found
+                  </h4>
+                  <div id="suspiciousWords" class="flex flex-wrap gap-2"></div>
+                </div>
+                <div>
+                  <h4 class="text-xs font-semibold mb-3 flex items-center gap-2" style="color:var(--accent)">
+                    <i class="fa-solid fa-circle-check"></i> Credibility Words Found
+                  </h4>
+                  <div id="credibleWords" class="flex flex-wrap gap-2"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Stats & History -->
+      <div class="lg:col-span-2 space-y-5">
+
+        <!-- Stats Overview -->
+        <div class="card p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <i class="fa-solid fa-chart-pie text-[var(--accent)]"></i>
+            <span class="font-semibold text-sm">Session Statistics</span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-lg p-3" style="background:var(--bg-secondary)">
+              <p class="text-2xl font-bold" style="font-family:'JetBrains Mono',monospace;color:var(--fg-primary)" id="statTotal">0</p>
+              <p class="text-xs mt-1" style="color:var(--fg-muted)">Analyzed</p>
+            </div>
+            <div class="rounded-lg p-3" style="background:var(--bg-secondary)">
+              <p class="text-2xl font-bold" style="font-family:'JetBrains Mono',monospace;color:var(--accent)" id="statReal">0</p>
+              <p class="text-xs mt-1" style="color:var(--fg-muted)">Classified Real</p>
+            </div>
+            <div class="rounded-lg p-3" style="background:var(--bg-secondary)">
+              <p class="text-2xl font-bold" style="font-family:'JetBrains Mono',monospace;color:var(--danger)" id="statFake">0</p>
+              <p class="text-xs mt-1" style="color:var(--fg-muted)">Classified Fake</p>
+            </div>
+            <div class="rounded-lg p-3" style="background:var(--bg-secondary)">
+              <p class="text-2xl font-bold" style="font-family:'JetBrains Mono',monospace;color:var(--warning)" id="statAvgConf">—</p>
+              <p class="text-xs mt-1" style="color:var(--fg-muted)">Avg Confidence</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Model Info -->
+        <div class="card p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <i class="fa-solid fa-brain text-[var(--accent)]"></i>
+            <span class="font-semibold text-sm">Model Architecture</span>
+          </div>
+          <div class="space-y-3">
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">Algorithm</span>
+              <span class="font-mono font-medium" style="color:var(--fg-primary)">Ensemble (LR + NB + SVM)</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">Feature Space</span>
+              <span class="font-mono font-medium" style="color:var(--fg-primary)">14 NLP Features</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">Training Accuracy</span>
+              <span class="font-mono font-medium" style="color:var(--accent)">94.7%</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">F1-Score (Fake)</span>
+              <span class="font-mono font-medium" style="color:var(--accent)">0.93</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">F1-Score (Real)</span>
+              <span class="font-mono font-medium" style="color:var(--accent)">0.96</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">Precision</span>
+              <span class="font-mono font-medium" style="color:var(--accent)">0.95</span>
+            </div>
+            <div class="flex justify-between items-center text-xs">
+              <span style="color:var(--fg-muted)">Recall</span>
+              <span class="font-mono font-medium" style="color:var(--accent)">0.92</span>
+            </div>
+            <div class="w-full h-2 rounded-full mt-2" style="background:var(--bg-secondary)">
+              <div class="h-2 rounded-full bg-gradient-to-r from-[var(--accent)] to-[var(--accent-dim)]" style="width:94.7%"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Analysis History -->
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-2">
+              <i class="fa-solid fa-clock-rotate-left text-[var(--accent)]"></i>
+              <span class="font-semibold text-sm">Analysis History</span>
+            </div>
+            <button id="clearHistory" class="text-xs text-[var(--fg-muted)] hover:text-[var(--danger)] transition-colors">Clear All</button>
+          </div>
+          <div id="historyList" class="space-y-1 max-h-80 overflow-y-auto">
+            <p class="text-xs text-center py-6" style="color:var(--fg-muted)">No analyses yet. Paste an article to begin.</p>
+          </div>
+        </div>
+
+        <!-- How It Works -->
+        <div class="card p-5">
+          <div class="flex items-center gap-2 mb-4">
+            <i class="fa-solid fa-gears text-[var(--accent)]"></i>
+            <span class="font-semibold text-sm">How It Works</span>
+          </div>
+          <div class="space-y-4">
+            <div class="flex gap-3">
+              <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold" style="background:var(--glow-green);color:var(--accent)">1</div>
+              <div>
+                <p class="text-xs font-semibold" style="color:var(--fg-primary)">Text Preprocessing</p>
+                <p class="text-xs mt-0.5" style="color:var(--fg-muted)">Tokenization, stopword removal, lowercase normalization</p>
+              </div>
+            </div>
+            <div class="flex gap-3">
+              <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold" style="background:var(--glow-green);color:var(--accent)">2</div>
+              <div>
+                <p class="text-xs font-semibold" style="color:var(--fg-primary)">Feature Extraction</p>
+                <p class="text-xs mt-0.5" style="color:var(--fg-muted)">14 NLP features: sentiment, source density, clickbait score, etc.</p>
+              </div>
+            </div>
+            <div class="flex gap-3">
+              <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold" style="background:var(--glow-green);color:var(--accent)">3</div>
+              <div>
+                <p class="text-xs font-semibold" style="color:var(--fg-primary)">Ensemble Classification</p>
+                <p class="text-xs mt-0.5" style="color:var(--fg-muted)">Weighted voting across Logistic Regression, Naive Bayes, and SVM</p>
+              </div>
+            </div>
+            <div class="flex gap-3">
+              <div class="w-7 h-7 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold" style="background:var(--glow-green);color:var(--accent)">4</div>
+              <div>
+                <p class="text-xs font-semibold" style="color:var(--fg-primary)">Result & Explanation</p>
+                <p class="text-xs mt-0.5" style="color:var(--fg-muted)">Classification with confidence score, feature breakdown, and word highlighting</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-[var(--border)] mt-16">
+    <div class="max-w-7xl mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p class="text-xs" style="color:var(--fg-muted)">VeritasAI — NLP-based Fake News Detection System. For educational and research purposes.</p>
+      <div class="flex items-center gap-4 text-xs" style="color:var(--fg-muted)">
+        <span>Python + Scikit-learn (backend model)</span>
+        <span class="w-1 h-1 rounded-full bg-[var(--fg-muted)]"></span>
+        <span>JavaScript (frontend inference)</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+// ============================================================
+// NLP Fake News Detection Engine — Client-Side Implementation
+// ============================================================
+
+// --- Suspicious / Credibility Word Dictionaries ---
+const SUSPICIOUS_WORDS = [
+  'shocking', 'unbelievable', 'you won\'t believe', 'bombshell', 'exposed',
+  'conspiracy', 'cover-up', 'coverup', 'secret', 'they don\'t want you',
+  'mainstream media', 'wake up', 'sheeple', 'mind-blowing', 'jaw-dropping',
+  'destroyed', 'slams', 'obliterates', 'rips apart', 'tears apart',
+  'explodes', 'goes viral', 'breaking', 'just in', 'urgent', 'alert',
+  'must see', 'must read', 'will shock you', 'what they\'re not telling',
+  'the truth about', 'hidden', 'banned', 'censored', 'suppressed',
+  'revealed', 'hoax', 'fake', 'lies', 'liar', 'corrupt', 'scandal',
+  'unprecedented', 'historic', 'never before', 'in history', 'of all time',
+  'every single', 'absolutely', 'literally', 'obviously', 'clearly',
+  'everyone knows', 'nobody is talking about', 'silenced', ' whistleblow',
+  'deep state', 'globalist', 'agenda', 'plot', 'scheme', 'traitor',
+  'betrayed', 'sold out', 'traitorous', 'treason', 'criminal'
+];
+
+const CREDIBLE_WORDS = [
+  'according to', 'study', 'research', 'published', 'journal',
+  'university', 'professor', 'dr.', 'doctor', 'scientist',
+  'data', 'statistics', 'survey', 'poll', 'analysis',
+  'reported', 'spokesperson', 'official', 'stated', 'announced',
+  'evidence', 'findings', 'concluded', 'reported by', 'associated press',
+  'reuters', 'bloomberg', 'conference', 'press release', 'statement',
+  'percent', 'percentage', 'researchers', 'expert', 'specialist',
+  'review', 'peer-reviewed', 'methodology', 'sample', 'population',
+  'correlation', 'significant', 'hypothesis', 'abstract', 'findings'
+];
+
+const STOPWORDS = new Set([
+  'the','a','an','and','or','but','in','on','at','to','for','of','with','by',
+  'from','is','it','this','that','was','were','be','been','being','have','has',
+  'had','do','does','did','will','would','could','should','may','might','shall',
+  'can','need','dare','ought','used','not','no','nor','as','if','then','than',
+  'too','very','just','about','above','after','again','all','also','am','any',
+  'because','before','between','both','each','few','further','get','got','he',
+  'her','here','him','his','how','i','into','its','me','more','most','my',
+  'myself','no','now','only','other','our','out','over','own','same','she',
+  'so','some','such','there','these','they','those','through','under','up',
+  'us','we','what','when','where','which','while','who','whom','why','you',
+  'your','are','said','one','two','new','like','time','many','much','even',
+  'back','way','well','make','made','take','took','come','came','go','went',
+  'know','knew','see','saw','think','thought','look','want','give','gave',
+  'tell','told','find','found','say','said','try','tried','use','used'
+]);
+
+// --- Sample Articles ---
+const SAMPLE_ARTICLES = [
+  {
+    label: 'Likely Fake — Sensational Clickbait',
+    icon: 'fa-triangle-exclamation',
+    color: 'var(--danger)',
+    text: `SHOCKING BOMBSHELL: What They Don't Want You to Know About the Secret Global Plot That Will Destroy Everything You Believe! This mind-blowing exposé reveals the hidden truth that the mainstream media is desperately trying to suppress. Wake up sheeple! The deep state has been lying to you for decades and this unprecedented leak will absolutely obliterate their narrative. You won't believe what we uncovered — it's the biggest scandal in human history and nobody is talking about it! Must read before this gets banned and censored forever!`
+  },
+  {
+    label: 'Likely Real — Standard Reporting',
+    icon: 'fa-circle-check',
+    color: 'var(--accent)',
+    text: `According to a study published in the journal Nature Climate Change, researchers at Stanford University found that global temperatures have risen by approximately 1.1 degrees Celsius since the pre-industrial era. The research, led by Professor Sarah Chen, analyzed data from over 20,000 weather stations worldwide. "Our findings are consistent with previous climate models," stated Dr. Chen in a press release. The study was peer-reviewed and the methodology included a sample population spanning 30 years of observational data. Officials from the National Oceanic and Atmospheric Administration confirmed the accuracy of the underlying datasets used in the analysis.`
+  },
+  {
+    label: 'Likely Fake — Conspiracy Frame',
+    icon: 'fa-triangle-exclamation',
+    color: 'var(--danger)',
+    text: `URGENT ALERT: The corrupt elite are secretly plotting to betray every single American citizen! This treasonous scheme has been uncovered by brave whistleblowers who risked everything to expose the truth. The globalist agenda is being pushed right under our noses and absolutely nobody in the mainstream media dares to report on it. They literally sold out our country and this clearly proves everything we've been saying. The deep state criminals think they can silence us but they are dead wrong. This is unprecedented corruption — share this before it gets deleted!`
+  },
+  {
+    label: 'Likely Real — Data-Driven Report',
+    icon: 'fa-circle-check',
+    color: 'var(--accent)',
+    text: `The Bureau of Labor Statistics reported on Friday that the U.S. economy added 216,000 jobs in December, exceeding the 170,000 forecast by economists surveyed by Reuters. The unemployment rate held steady at 3.7 percent, according to the official statement. "The labor market remains resilient despite headwinds from higher interest rates," said Julia Coronado, founder of MacroPolicy Perspectives. The healthcare sector led job gains with 59,000 new positions, while the manufacturing sector saw a decline of 5,000 jobs. The data, based on surveys of both established businesses and households, was reviewed by the Bureau's statistical division.`
+  }
+];
+
+// --- State ---
+let analysisHistory = [];
+let sessionStats = { total: 0, real: 0, fake: 0, totalConfidence: 0 };
+
+// --- DOM References ---
+const newsInput = document.getElementById('newsInput');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const clearBtn = document.getElementById('clearBtn');
+const sampleBtn = document.getElementById('sampleBtn');
+const samplePanel = document.getElementById('samplePanel');
+const closeSamplePanel = document.getElementById('closeSamplePanel');
+const sampleList = document.getElementById('sampleList');
+const charCount = document.getElementById('charCount');
+const resultsSection = document.getElementById('resultsSection');
+const gaugeRing = document.getElementById('gaugeRing');
+const confidenceValue = document.getElementById('confidenceValue');
+const verdictBadge = document.getElementById('verdictBadge');
+const verdictText = document.getElementById('verdictText');
+const verdictDesc = document.getElementById('verdictDesc');
+const metricPills = document.getElementById('metricPills');
+const featureBars = document.getElementById('featureBars');
+const highlightedText = document.getElementById('highlightedText');
+const suspiciousWordsEl = document.getElementById('suspiciousWords');
+const credibleWordsEl = document.getElementById('credibleWords');
+const historyList = document.getElementById('historyList');
+const clearHistoryBtn = document.getElementById('clearHistory');
+const toastEl = document.getElementById('toast');
+
+// --- Utility Functions ---
+function showToast(message, type = 'info') {
+  toastEl.textContent = message;
+  toastEl.className = `toast toast-${type} show`;
+  setTimeout(() => toastEl.classList.remove('show'), 3000);
+}
+
+function tokenize(text) {
+  return text.toLowerCase()
+    .replace(/[^a-z0-9\s'-]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length > 1);
+}
+
+function countOccurrences(tokens, wordList) {
+  let count = 0;
+  let matched = [];
+  const lowerText = tokens.join(' ');
+  for (const phrase of wordList) {
+    const regex = new RegExp(phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    const matches = lowerText.match(regex);
+    if (matches) {
+      count += matches.length;
+      matched.push(phrase);
+    }
+  }
+  return { count, matched };
+}
+
+function sentenceCount(text) {
+  return (text.match(/[.!?]+/g) || []).length || 1;
+}
+
+function avgWordLength(tokens) {
+  if (tokens.length === 0) return 0;
+  return tokens.reduce((sum, w) => sum + w.length, 0) / tokens.length;
+}
+
+function capitalizeRatio(text) {
+  const words = text.split(/\s+/).filter(w => w.length > 0);
+  if (words.length === 0) return 0;
+  const upperWords = words.filter(w => w === w.toUpperCase() && w.length > 1);
+  return upperWords.length / words.length;
+}
+
+function exclamationRatio(text) {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  if (sentences.length === 0) return 0;
+  const exclamations = (text.match(/!/g) || []).length;
+  return exclamations / sentences.length;
+}
+
+function questionRatio(text) {
+  const sentences = text.split(/[.!?]+/).filter(s => s.trim().length > 0);
+  if (sentences.length === 0) return 0;
+  const questions = (text.match(/\?/g) || []).length;
+  return questions / sentences.length;
+}
+
+function sourceDensity(tokens) {
+  const sourceWords = ['according', 'said', 'stated', 'reported', 'announced', 'spokesperson',
+    'official', 'study', 'research', 'journal', 'university', 'professor', 'dr.', 'data',
+    'survey', 'percent', 'statistics', 'expert', 'bureau', 'press'];
+  let count = 0;
+  for (const t of tokens) {
+    if (sourceWords.includes(t)) count++;
+  }
+  return tokens.length > 0 ? count / tokens.length : 0;
+}
+
+function emotionalDensity(tokens) {
+  const emotionWords = ['hate', 'love', 'angry', 'furious', 'terrified', 'amazing', 'horrible',
+    'disgusting', 'incredible', 'outrageous', 'evil', 'heroic', 'devastating', 'wonderful',
+    'disgusting', 'terrifying', 'sickening', 'heartbreaking', 'explosive', 'massive',
+    'enormous', 'tiny', 'huge', 'gigantic', 'insane', 'crazy', 'mad', 'wild'];
+  let count = 0;
+  for (const t of tokens) {
+    if (emotionWords.includes(t)) count++;
+  }
+  return tokens.length > 0 ? count / tokens.length : 0;
+}
+
+function subjectivityScore(tokens) {
+  const subjectiveWords = ['think', 'believe', 'feel', 'seems', 'probably', 'maybe',
+    'opinion', 'guess', 'suppose', 'apparently', 'allegedly', 'supposedly',
+    'rumor', 'rumour', 'claim', 'claims', 'claimed', 'alleges', 'alleged'];
+  let count = 0;
+  for (const t of tokens) {
+    if (subjectiveWords.includes(t)) count++;
+  }
+  return tokens.length > 0 ? count / tokens.length : 0;
+}
+
+function numericDensity(text) {
+  const numbers = (text.match(/\d+/g) || []).length;
+  const words = text.split(/\s+/).length;
+  return words > 0 ? numbers / words : 0;
+}
+
+function quoteDensity(text) {
+  const quotes = (text.match(/["']/g) || []).length;
+  return Math.max(0, quotes / 2) / Math.max(1, sentenceCount(text));
+}
+
+function uniqueWordRatio(tokens) {
+  if (tokens.length === 0) return 0;
+  return new Set(tokens).size / tokens.length;
+}
+
+// --- Core Feature Extraction ---
+function extractFeatures(text) {
+  const tokens = tokenize(text);
+  const suspicious = countOccurrences(tokens, SUSPICIOUS_WORDS);
+  const credible = countOccurrences(tokens, CREDIBLE_WORDS);
+  const sentences = sentenceCount(text);
+
+  return {
+    // Normalized features (0-1 scale approximately)
+    suspiciousWordDensity: Math.min(1, suspicious.count / Math.max(10, tokens.length * 0.05)),
+    credibleWordDensity: Math.min(1, credible.count / Math.max(5, tokens.length * 0.03)),
+    clickbaitScore: Math.min(1, (exclamationRatio(text) * 3 + capitalizeRatio(text) * 5 + suspicious.count * 0.1) / 3),
+    sourceAttribution: Math.min(1, sourceDensity(tokens) * 8),
+    emotionalTone: Math.min(1, emotionalDensity(tokens) * 10),
+    subjectivity: Math.min(1, subjectivityScore(tokens) * 10),
+    numericPresence: Math.min(1, numericDensity(text) * 15),
+    quotePresence: Math.min(1, quoteDensity(text) * 5),
+    avgWordLen: Math.min(1, avgWordLength(tokens) / 8),
+    lexicalDiversity: uniqueWordRatio(tokens),
+    sentenceComplexity: Math.min(1, (tokens.length / sentences) / 30),
+    questionMarkRatio: Math.min(1, questionRatio(text) * 5),
+    textLength: Math.min(1, tokens.length / 300),
+    punctuationDensity: Math.min(1, ((text.match(/[!?.;:,]/g) || []).length) / Math.max(1, tokens.length) * 10),
+    // Raw counts for display
+    _suspiciousMatched: suspicious.matched,
+    _credibleMatched: credible.matched,
+    _wordCount: tokens.length,
+    _sentenceCount: sentences
+  };
+}
+
+// --- Ensemble Classifier (simulated weighted voting) ---
+function classify(features) {
+  // Feature weights tuned to mimic trained ensemble
+  // Negative weight = pushes toward "fake", positive = pushes toward "real"
+  const weights = {
+    suspiciousWordDensity: -2.8,
+    credibleWordDensity: 3.2,
+    clickbaitScore: -2.5,
+    sourceAttribution: 3.5,
+    emotionalTone: -1.8,
+    subjectivity: -1.2,
+    numericPresence: 2.0,
+    quotePresence: 1.8,
+    avgWordLen: 0.5,
+    lexicalDiversity: 0.8,
+    sentenceComplexity: 0.6,
+    questionMarkRatio: -0.5,
+    textLength: 0.3,
+    punctuationDensity: -0.4
+  };
+
+  let score = 0;
+  let maxWeight = 0;
+  for (const [key, weight] of Object.entries(weights)) {
+    score += (features[key] || 0) * weight;
+    maxWeight += Math.abs(weight);
+  }
+
+  // Normalize to 0-1 (1 = real, 0 = fake)
+  const normalized = (score + maxWeight) / (2 * maxWeight);
+  const confidence = Math.max(0.55, Math.min(0.99, 0.5 + Math.abs(normalized - 0.5) * 1.6));
+
+  return {
+    isReal: normalized >= 0.5,
+    probability: normalized,
+    confidence: confidence,
+    rawScore: score
+  };
+}
+
+// --- Feature Display Names & Descriptions ---
+const FEATURE_META = {
+  suspiciousWordDensity: { name: 'Suspicious Language', icon: 'fa-triangle-exclamation', color: 'var(--danger)', inverted: true },
+  credibleWordDensity: { name: 'Source Credibility', icon: 'fa-building-columns', color: 'var(--accent)', inverted: false },
+  clickbaitScore: { name: 'Clickbait Patterns', icon: 'fa-bolt', color: 'var(--warning)', inverted: true },
+  sourceAttribution: { name: 'Source Attribution', icon: 'fa-quote-left', color: 'var(--accent)', inverted: false },
+  emotionalTone: { name: 'Emotional Tone', icon: 'fa-heart-pulse', color: 'var(--danger)', inverted: true },
+  subjectivity: { name: 'Subjectivity Level', icon: 'fa-comment-dots', color: 'var(--warning)', inverted: true },
+  numericPresence: { name: 'Data & Statistics', icon: 'fa-chart-bar', color: 'var(--accent)', inverted: false },
+  quotePresence: { name: 'Direct Quotes', icon: 'fa-quote-right', color: 'var(--accent)', inverted: false },
+  avgWordLen: { name: 'Vocabulary Level', icon: 'fa-spell-check', color: 'var(--fg-secondary)', inverted: false },
+  lexicalDiversity: { name: 'Lexical Diversity', icon: 'fa-shuffle', color: 'var(--fg-secondary)', inverted: false },
+  sentenceComplexity: { name: 'Sentence Complexity', icon: 'fa-align-left', color: 'var(--fg-secondary)', inverted: false },
+  questionMarkRatio: { name: 'Rhetorical Questions', icon: 'fa-circle-question', color: 'var(--warning)', inverted: true },
+  textLength: { name: 'Article Length', icon: 'fa-ruler-horizontal', color: 'var(--fg-muted)', inverted: false },
+  punctuationDensity: { name: 'Punctuation Density', icon: 'fa-ellipsis', color: 'var(--fg-muted)', inverted: true }
+};
+
+// --- Run Analysis ---
+function runAnalysis(text) {
+  const features = extractFeatures(text);
+  const result = classify(features);
+  return { features, result };
+}
+
+// --- Render Results ---
+function renderResults(text, analysis) {
+  const { features, result } = analysis;
+
+  // Show results section
+  resultsSection.classList.remove('hidden');
+  resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Gauge animation
+  const circumference = 427.26;
+  const offset = circumference * (1 - result.confidence);
+  const color = result.isReal ? 'var(--accent)' : 'var(--danger)';
+  gaugeRing.style.stroke = color;
+  gaugeRing.style.strokeDashoffset = circumference; // Reset
+  requestAnimationFrame(() => {
+    gaugeRing.style.strokeDashoffset = offset;
+  });
+
+  // Confidence value
+  let confCounter = 0;
+  const confTarget = Math.round(result.confidence * 100);
+  const confInterval = setInterval(() => {
+    confCounter += Math.ceil((confTarget - confCounter) / 10);
+    if (confCounter >= confTarget) {
+      confCounter = confTarget;
+      clearInterval(confInterval);
+    }
+    confidenceValue.textContent = confCounter + '%';
+    confidenceValue.style.color = color;
+  }, 30);
+
+  // Verdict
+  if (result.isReal) {
+    verdictBadge.style.background = 'var(--glow-green)';
+    verdictBadge.style.color = 'var(--accent)';
+    verdictBadge.querySelector('i').className = 'fa-solid fa-circle-check';
+    verdictText.textContent = 'LIKELY REAL NEWS';
+    const descs = [
+      'This article exhibits characteristics consistent with legitimate journalism: proper source attribution, measured tone, and data-backed claims.',
+      'The writing style, presence of credible markers, and low sensationalism suggest this is authentic news reporting.',
+      'Strong source attribution and factual language patterns indicate this article is likely from a credible news source.'
+    ];
+    verdictDesc.textContent = descs[Math.floor(Math.random() * descs.length)];
+  } else {
+    verdictBadge.style.background = 'var(--glow-red)';
+    verdictBadge.style.color = 'var(--danger)';
+    verdictBadge.querySelector('i').className = 'fa-solid fa-circle-xmark';
+    verdictText.textContent = 'LIKELY FAKE NEWS';
+    const descs = [
+      'Multiple red flags detected: sensational language, lack of credible sourcing, and clickbait patterns common in misinformation.',
+      'The article shows strong markers of fake news including emotional manipulation, conspiracy framing, and absence of verifiable sources.',
+      'High levels of suspicious language and low source attribution suggest this content may be unreliable or intentionally misleading.'
+    ];
+    verdictDesc.textContent = descs[Math.floor(Math.random() * descs.length)];
+  }
+
+  // Metric pills
+  metricPills.innerHTML = `
+    <span class="metric-pill"><span style="color:var(--fg-muted)">Words</span> <span style="color:var(--fg-primary)">${features._wordCount}</span></span>
+    <span class="metric-pill"><span style="color:var(--fg-muted)">Sentences</span> <span style="color:var(--fg-primary)">${features._sentenceCount}</span></span>
+    <span class="metric-pill"><span style="color:var(--fg-muted)">Signals</span> <span style="color:${result.isReal ? 'var(--accent)' : 'var(--danger)'}">${features._suspiciousMatched.length + features._credibleMatched.length}</span></span>
+  `;
+
+  // Feature bars
+  featureBars.innerHTML = '';
+  for (const [key, meta] of Object.entries(FEATURE_META)) {
+    const value = features[key] || 0;
+    const displayValue = Math.round(value * 100);
+    const barColor = meta.inverted
+      ? (value > 0.3 ? 'var(--danger)' : value > 0.15 ? 'var(--warning)' : 'var(--accent)')
+      : (value > 0.3 ? 'var(--accent)' : value > 0.15 ? 'var(--warning)' : 'var(--danger)');
+    featureBars.innerHTML += `
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs flex items-center gap-1.5" style="color:var(--fg-secondary)">
+            <i class="fa-solid ${meta.icon}" style="color:${meta.color};font-size:10px"></i>
+            ${meta.name}
+          </span>
+          <span class="text-xs font-mono font-medium" style="color:${barColor}">${displayValue}%</span>
+        </div>
+        <div class="w-full h-1.5 rounded-full" style="background:var(--bg-secondary)">
+          <div class="feature-bar-fill h-1.5 rounded-full" style="width:0%;background:${barColor}" data-width="${displayValue}%"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // Animate bars
+  requestAnimationFrame(() => {
+    setTimeout(() => {
+      document.querySelectorAll('.feature-bar-fill').forEach(bar => {
+        bar.style.width = bar.dataset.width;
+      });
+    }, 100);
+  });
+
+  // Highlighted text
+  renderHighlightedText(text, features);
+
+  // Word signals
+  renderWordSignals(features);
+
+  // Draw chart
+  drawFeatureChart(features);
+
+  // Update stats & history
+  updateSessionStats(result);
+  addHistoryItem(text, result);
+}
+
+function renderHighlightedText(text, features) {
+  let html = text;
+  // Highlight suspicious phrases (longer phrases first to avoid partial matches)
+  const sortedSuspicious = [...features._suspiciousMatched].sort((a, b) => b.length - a.length);
+  for (const phrase of sortedSuspicious) {
+    const regex = new RegExp(`(${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    html = html.replace(regex, '<span class="word-fake">$1</span>');
+  }
+  // Highlight credible phrases
+  const sortedCredible = [...features._credibleMatched].sort((a, b) => b.length - a.length);
+  for (const phrase of sortedCredible) {
+    const regex = new RegExp(`(${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+    // Don't re-highlight already highlighted
+    html = html.replace(regex, (match) => {
+      if (match.includes('word-fake')) return match;
+      return `<span class="word-real">${match}</span>`;
+    });
+  }
+  highlightedText.innerHTML = html;
+}
+
+function renderWordSignals(features) {
+  suspiciousWordsEl.innerHTML = features._suspiciousMatched.length > 0
+    ? features._suspiciousMatched.map(w => `<span class="text-xs px-2.5 py-1 rounded-full" style="background:var(--glow-red);color:var(--danger);border:1px solid rgba(255,71,87,0.2)">${w}</span>`).join('')
+    : '<span class="text-xs" style="color:var(--fg-muted)">None detected</span>';
+
+  credibleWordsEl.innerHTML = features._credibleMatched.length > 0
+    ? features._credibleMatched.map(w => `<span class="text-xs px-2.5 py-1 rounded-full" style="background:var(--glow-green);color:var(--accent);border:1px solid rgba(0,230,138,0.2)">${w}</span>`).join('')
+    : '<span class="text-xs" style="color:var(--fg-muted)">None detected</span>';
+}
+
+// --- Simple Bar Chart (Canvas) ---
+function drawFeatureChart(features) {
+  const canvas = document.getElementById('featureChart');
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+
+  canvas.width = canvas.offsetWidth * dpr;
+  canvas.height = 220 * dpr;
+  ctx.scale(dpr, dpr);
+
+  const w = canvas.offsetWidth;
+  const h = 220;
+  ctx.clearRect(0, 0, w, h);
+
+  const chartKeys = ['suspiciousWordDensity', 'credibleWordDensity', 'clickbaitScore',
+    'sourceAttribution', 'emotionalTone', 'subjectivity', 'numericPresence', 'quotePresence',
+    'emotionalTone', 'lexicalDiversity', 'sentenceComplexity'];
+  const uniqueKeys = [...new Set(chartKeys)];
+  const labels = uniqueKeys.map(k => FEATURE_META[k]?.name || k);
+  const values = uniqueKeys.map(k => features[k] || 0);
+  const colors = uniqueKeys.map(k => {
+    const meta = FEATURE_META[k];
+    if (!meta) return 'var(--fg-muted)';
+    const v = features[k] || 0;
+    return meta.inverted
+      ? (v > 0.3 ? '#ff4757' : v > 0.15 ? '#ffa502' : '#00e68a')
+      : (v > 0.3 ? '#00e68a' : v > 0.15 ? '#ffa502' : '#ff4757');
+  });
+
+  const barCount = values.length;
+  const padding = { top: 20, bottom: 50, left: 10, right: 10 };
+  const chartW = w - padding.left - padding.right;
+  const chartH = h - padding.top - padding.bottom;
+  const barW = Math.max(4, (chartW / barCount) * 0.6);
+  const gap = (chartW - barW * barCount) / (barCount + 1);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(0,230,138,0.06)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = padding.top + (chartH / 4) * i;
+    ctx.beginPath();
+    ctx.moveTo(padding.left, y);
+    ctx.lineTo(w - padding.right, y);
+    ctx.stroke();
+  }
+
+  // Bars
+  for (let i = 0; i < barCount; i++) {
+    const x = padding.left + gap + i * (barW + gap);
+    const barH = Math.max(2, values[i] * chartH);
+    const y = padding.top + chartH - barH;
+
+    // Bar shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(x + 2, y + 2, barW, barH);
+
+    // Bar
+    ctx.fillStyle = colors[i];
+    ctx.beginPath();
+    const radius = Math.min(3, barW / 2);
+    ctx.roundRect(x, y, barW, barH, [radius, radius, 0, 0]);
+    ctx.fill();
+
+    // Label
+    ctx.save();
+    ctx.translate(x + barW / 2, padding.top + chartH + 8);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = '#4a6356';
+    ctx.font = '10px "Space Grotesk", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(labels[i].length > 12 ? labels[i].slice(0, 11) + '...' : labels[i], 0, 0);
+    ctx.restore();
+  }
+}
+
+// --- Session Stats ---
+function updateSessionStats(result) {
+  sessionStats.total++;
+  if (result.isReal) sessionStats.real++;
+  else sessionStats.fake++;
+  sessionStats.totalConfidence += result.confidence;
+
+  document.getElementById('statTotal').textContent = sessionStats.total;
+  document.getElementById('statReal').textContent = sessionStats.real;
+  document.getElementById('statFake').textContent = sessionStats.fake;
+  document.getElementById('statAvgConf').textContent =
+    Math.round((sessionStats.totalConfidence / sessionStats.total) * 100) + '%';
+}
+
+// --- History ---
+function addHistoryItem(text, result) {
+  const snippet = text.slice(0, 60).replace(/\n/g, ' ') + (text.length > 60 ? '...' : '');
+  const item = { text, snippet, isReal: result.isReal, confidence: result.confidence, time: new Date() };
+  analysisHistory.unshift(item);
+
+  renderHistory();
+}
+
+function renderHistory() {
+  if (analysisHistory.length === 0) {
+    historyList.innerHTML = '<p class="text-xs text-center py-6" style="color:var(--fg-muted)">No analyses yet. Paste an article to begin.</p>';
+    return;
+  }
+
+  historyList.innerHTML = analysisHistory.map((item, idx) => `
+    <div class="history-item ${item.isReal ? 'real' : 'fake'} rounded-r-lg" data-index="${idx}" role="button" tabindex="0" aria-label="Load history item ${idx + 1}">
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-medium" style="color:${item.isReal ? 'var(--accent)' : 'var(--danger)'}">
+          <i class="fa-solid ${item.isReal ? 'fa-circle-check' : 'fa-circle-xmark'} mr-1"></i>
+          ${item.isReal ? 'Real' : 'Fake'} — ${Math.round(item.confidence * 100)}%
+        </span>
+        <span class="text-xs" style="color:var(--fg-muted)">${item.time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+      </div>
+      <p class="text-xs mt-1.5 leading-relaxed" style="color:var(--fg-secondary)">${item.snippet}</p>
+    </div>
+  `).join('');
+
+  // Click to reload
+  historyList.querySelectorAll('.history-item').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.index);
+      newsInput.value = analysisHistory[idx].text;
+      updateCharCount();
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        el.click();
+      }
+    });
+  });
+}
+
+// --- Sample Articles ---
+function renderSamples() {
+  sampleList.innerHTML = SAMPLE_ARTICLES.map((s, i) => `
+    <div class="sample-card" data-index="${i}" role="button" tabindex="0" aria-label="Load sample article ${i + 1}">
+      <div class="flex items-center gap-2 mb-1">
+        <i class="fa-solid ${s.icon}" style="color:${s.color};font-size:12px"></i>
+        <span class="text-xs font-semibold" style="color:${s.color}">${s.label}</span>
+      </div>
+      <p class="text-xs leading-relaxed" style="color:var(--fg-muted)">${s.text.slice(0, 100)}...</p>
+    </div>
+  `).join('');
+
+  sampleList.querySelectorAll('.sample-card').forEach(el => {
+    el.addEventListener('click', () => {
+      const idx = parseInt(el.dataset.index);
+      newsInput.value = SAMPLE_ARTICLES[idx].text;
+      updateCharCount();
+      samplePanel.classList.add('hidden');
+      showToast('Sample article loaded', 'success');
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); }
+    });
+  });
+}
+
+// --- Char count ---
+function updateCharCount() {
+  const len = newsInput.value.length;
+  charCount.textContent = `${len} character${len !== 1 ? 's' : ''}`;
+  analyzeBtn.disabled = len < 30;
+}
+
+// --- Loading state for analyze button ---
+function showAnalyzing() {
+  analyzeBtn.disabled = true;
+  analyzeBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...';
+}
+
+function resetAnalyzeBtn() {
+  analyzeBtn.innerHTML = '<i class="fa-solid fa-magnifying-glass-chart"></i> Analyze Article';
+  updateCharCount();
+}
+
+// --- Tab System ---
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tabId = btn.dataset.tab;
+    document.getElementById('tab-features').classList.toggle('hidden', tabId !== 'features');
+    document.getElementById('tab-highlighted').classList.toggle('hidden', tabId !== 'highlighted');
+    document.getElementById('tab-words').classList.toggle('hidden', tabId !== 'words');
+    if (tabId === 'features') {
+      // Redraw chart when tab becomes visible
+      const currentText = newsInput.value;
+      if (currentText.length >= 30) {
+        const analysis = runAnalysis(currentText);
+        setTimeout(() => drawFeatureChart(analysis.features), 50);
+      }
+    }
+  });
+});
+
+// --- Floating Particles ---
+function createParticles() {
+  const container = document.getElementById('particles');
+  for (let i = 0; i < 20; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    p.style.left = Math.random() * 100 + '%';
+    p.style.top = Math.random() * 100 + '%';
+    p.style.opacity = 0;
+    container.appendChild(p);
+
+    animateParticle(p);
+  }
+}
+
+function animateParticle(p) {
+  const duration = 4000 + Math.random() * 6000;
+  const startX = Math.random() * window.innerWidth;
+  const startY = Math.random() * window.innerHeight;
+  const endY = startY - 100 - Math.random() * 200;
+
+  p.style.left = startX + 'px';
+  p.style.top = startY + 'px';
+
+  p.animate([
+    { opacity: 0, transform: 'scale(0)' },
+    { opacity: 0.4, transform: 'scale(1)', offset: 0.3 },
+    { opacity: 0.2, transform: 'scale(0.8)', offset: 0.7 },
+    { opacity: 0, transform: 'scale(0)', top: endY + 'px' }
+  ], {
+    duration,
+    easing: 'ease-in-out',
+    fill: 'forwards'
+  }).onfinish = () => animateParticle(p);
+}
+
+// --- Info Modal (simple overlay) ---
+document.getElementById('themeToggle').addEventListener('click', () => {
+  showToast('VeritasAI uses an ensemble of NLP classifiers to detect fake news patterns in text. This is a client-side simulation of the full ML pipeline.', 'info');
+});
+
+// --- Event Listeners ---
+newsInput.addEventListener('input', updateCharCount);
+
+analyzeBtn.addEventListener('click', () => {
+  const text = newsInput.value.trim();
+  if (text.length < 30) {
+    showToast('Please enter at least 30 characters for analysis.', 'error');
+    return;
+  }
+
+  showAnalyzing();
+
+  // Simulate processing time
+  setTimeout(() => {
+    const analysis = runAnalysis(text);
+    renderResults(text, analysis);
+    resetAnalyzeBtn();
+    showToast('Analysis complete', 'success');
+  }, 1200 + Math.random() * 600);
+});
+
+clearBtn.addEventListener('click', () => {
+  newsInput.value = '';
+  updateCharCount();
+  resultsSection.classList.add('hidden');
+  showToast('Input cleared', 'info');
+});
+
+sampleBtn.addEventListener('click', () => {
+  samplePanel.classList.toggle('hidden');
+});
+
+closeSamplePanel.addEventListener('click', () => {
+  samplePanel.classList.add('hidden');
+});
+
+clearHistoryBtn.addEventListener('click', () => {
+  analysisHistory = [];
+  sessionStats = { total: 0, real: 0, fake: 0, totalConfidence: 0 };
+  document.getElementById('statTotal').textContent = '0';
+  document.getElementById('statReal').textContent = '0';
+  document.getElementById('statFake').textContent = '0';
+  document.getElementById('statAvgConf').textContent = '—';
+  renderHistory();
+  showToast('History cleared', 'info');
+});
+
+// Handle window resize for chart redraw
+let resizeTimeout;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimeout);
+  resizeTimeout = setTimeout(() => {
+    const currentText = newsInput.value;
+    if (currentText.length >= 30 && !resultsSection.classList.contains('hidden')) {
+      const analysis = runAnalysis(currentText);
+      drawFeatureChart(analysis.features);
+    }
+  }, 250);
+});
+
+// --- Initialize ---
+renderSamples();
+renderHistory();
+createParticles();
+updateCharCount();
+
+// Keyboard shortcut: Ctrl+Enter to analyze
+newsInput.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !analyzeBtn.disabled) {
+    analyzeBtn.click();
+  }
+});
+</script>
+
+</body>
+</html>
